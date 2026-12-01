@@ -25,6 +25,11 @@ Die App besteht aus einer einzigen Webseite (`index.html`) und läuft **nur übe
 - **Versuch zurückgeben (für dich):** In der Liste „Versuche“ hat jeder Versuch den Knopf „Versuch zurückgeben“, zum Beispiel wenn ein Kind unter falschem Namen gerechnet oder nur durchgeklickt hat. Der Versuch zählt dann nicht mehr für das Tageslimit, nicht im Beet und Verlauf des Kindes und nicht in deiner Auswertung. Er wird **nicht gelöscht**, ist gestrichelt als „zurückgegeben“ markiert und lässt sich mit „Rückgabe zurücknehmen“ wieder in die Wertung holen. Das Kind hat dadurch heute wieder einen Versuch frei.
 - **Zeit wird gestoppt:** pro Aufgabe und insgesamt. Die Kinder sehen die vergangene Zeit groß, die Restzeit klein daneben. Läuft die Zeitgrenze ab, bricht die App ab und speichert, was bis dahin gerechnet wurde.
 - **Live-Ansicht für dich:** Jede Antwort erscheint sofort auf deinem Gerät, mit Zeit, Fehlern und Auswertung nach Kind und Päckchen.
+- **Aufgeräumte Lehrer-Ansicht in drei Reitern:** Oben stehen die Reiter **Auswertung**, **Päckchen** und **Kinder**. Die Leiste bleibt beim Scrollen sichtbar und merkt sich den zuletzt gewählten Reiter (auch nach dem Neuladen). Ohne Päckchen öffnet sich automatisch „Päckchen“.
+  - **Auswertung:** Oben die Auswahl (Päckchen, Kind, Zeitraum), darunter die vier wichtigsten Zahlen, dann die Klassenübersicht mit allen Kindern. Alles Weitere liegt in zwei Unterreitern: „Knifflige Aufgaben“ (mit Rechenarten und Einmaleins-Karte) und „Einzelne Versuche“ (mit der Anzahl am Reiter). Auf dem Handy wird die Klassenübersicht zur Kartenliste, sodass nichts seitlich weggescrollt werden muss.
+  - **Päckchen:** Das neueste steht oben. Jede Karte zeigt nur das Wichtige: Titel, Einstellung, Stand, „Versuche pro Tag“ und die Knöpfe „QR-Code zeigen“ und „Auswerten“ (springt in die Auswertung). „Beenden“ und „Löschen“ stecken hinter „Mehr“. Beim Anlegen eines neuen Päckchens verschwindet die Liste, bis du speicherst oder abbrichst.
+  - **Kinder:** Kinder hinzufügen und löschen. Die Zahl am Reiter zeigt, wie viele es sind.
+  - Die Reiter lassen sich auch mit der Tastatur bedienen (Pfeiltasten, Pos1, Ende).
 
 ## Einmalig einrichten
 

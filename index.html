@@ -310,10 +310,26 @@ details.round.refunded { border-style: dashed; opacity: .75; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Lehrer-Ansicht */
-.teacher, .teacher .packlist, .teacher .pack, .teacher .stack, .teacher .rounds, .teacher .inline, .teacher .fgrid, #t-live > div { grid-template-columns: minmax(0, 1fr); }
+.teacher, .tpanel, .teacher .packlist, .teacher .pack, .teacher .stack, .teacher .rounds, .teacher .inline, .teacher .fgrid, #t-live > div { grid-template-columns: minmax(0, 1fr); }
 .teacher { display: grid; gap: 18px; }
 .sech { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .sech h2 { font-size: 1.5rem; }
+html:has(.ttabs) { scroll-padding-top: 74px; } /* Tastatur-Fokus und Sprünge landen nicht unter der festen Reiterleiste */
+.tpanel { display: grid; gap: 18px; align-content: start; }
+.tpanel[hidden] { display: none; }
+.ttabs { display: flex; gap: 8px; position: sticky; top: 0; z-index: 20; background: var(--paper); padding: 10px 0 0; border-bottom: 3px solid var(--ink); }
+.ttabs button { flex: 1 1 0; max-width: 230px; min-width: 0; min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 2px solid var(--ink); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--sheet); color: var(--ink); font: 700 1.08rem var(--font-body); cursor: pointer; margin-bottom: -3px; }
+.ttabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.cnt { min-width: 1.7em; padding: 0 .5em; border-radius: 999px; background: var(--grid); color: var(--ink); font: 700 .82rem/1.7 var(--font-num); text-align: center; }
+[aria-selected="true"] > .cnt { background: var(--on-accent); color: var(--accent); }
+.subtabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 2px solid var(--grid-strong); margin: 2px 0 -6px; }
+.subtabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; background: none; border: 0; border-bottom: 4px solid transparent; margin-bottom: -2px; color: var(--ink-soft); font: 700 1.02rem var(--font-body); cursor: pointer; }
+.subtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.pack .ptitle { display: grid; gap: 2px; }
+.pack .morebtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; border-top: 1px dashed var(--grid-strong); }
+.pack .morebtns[hidden] { display: none; }
+.pack .morebtns .muted { flex: 1 1 260px; font-size: .9rem; }
+.pack .perday { padding-top: 10px; }
 .packlist { display: grid; gap: 12px; }
 .pack { border: 1.5px solid var(--grid-strong); border-radius: 8px; padding: 14px; background: var(--sheet); display: grid; gap: 12px; }
 .pack.arch { background: transparent; border-style: dashed; }
@@ -454,6 +470,19 @@ details.round .body { padding: 4px 16px 16px; border-top: 1px dashed var(--grid-
   .band { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
   .band > div:nth-child(3) { border-left: 0; padding-left: 0; }
   .qrbox { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .ttabs { gap: 4px; }
+  .ttabs button { padding: 0 6px; gap: 6px; font-size: 1rem; }
+}
+@media (max-width: 620px) { /* Klassenübersicht als Kartenliste statt seitlich scrollender Tabelle */
+  table.ov.cls { min-width: 0; }
+  table.ov.cls thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.ov.cls, table.ov.cls tbody, table.ov.cls tr, table.ov.cls th, table.ov.cls td { display: block; }
+  table.ov.cls tr { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 4px 12px; padding: 12px 6px; border-bottom: 1px dashed var(--grid-strong); }
+  table.ov.cls tbody th { grid-column: 1 / -1; padding: 0; border: 0; }
+  table.ov.cls td { padding: 0; border: 0; min-width: 0; }
+  table.ov.cls td::before { content: attr(data-l); display: block; font: 700 .78rem var(--font-body); color: var(--ink-soft); }
+  table.ov.cls td:last-child { grid-column: 1 / -1; }
+  table.ov.cls td:last-child::before { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -1064,8 +1093,8 @@ function leaveHtml() {
     '<div class="actions-row"><button class="btn primary big" data-act="stay">Weiterrechnen</button><button class="btn big" data-act="leave">Aufhören</button></div></div></div>';
 }
 function leaveToPick() { K.leaveAsk = false; K.screen = 'pick'; K.kid = null; K.resume = null; clearTimeout(K.fbTimer); stopClock(); renderKid(); }
-function packMeta(p) {
-  return MODES[p.mode].label + ' · ' + (p.spec ? specLabel(p.spec) + (p.spec.max ? ' · ' + rangeLabel(p.spec.max) : '') : rangeLabel(p.range)) + (p.maxPerDay ? ' · ' + perDayLabel(p.maxPerDay) + ' pro Tag' : '') + ' · ' + p.tasks.length + ' Aufgaben · ' + (p.limitMin ? p.limitMin + ' Min.' : 'ohne Zeitlimit');
+function packMeta(p, noDay) {
+  return MODES[p.mode].label + ' · ' + (p.spec ? specLabel(p.spec) + (p.spec.max ? ' · ' + rangeLabel(p.spec.max) : '') : rangeLabel(p.range)) + (p.maxPerDay && !noDay ? ' · ' + perDayLabel(p.maxPerDay) + ' pro Tag' : '') + ' · ' + p.tasks.length + ' Aufgaben · ' + (p.limitMin ? p.limitMin + ' Min.' : 'ohne Zeitlimit');
 }
 const bestOf = h => h.slice().sort((a, b) => pctOf(b) - pctOf(a) || elapsedOf(a) - elapsedOf(b))[0];
 // Tageslimit: Werte stammen frisch aus der Datenbank (kid_today). Ist der Abruf gescheitert, sperrt die App nicht.
@@ -1424,7 +1453,7 @@ async function confirmKid() {
 }
 
 /* ---------- Lehrer-Ansicht ---------- */
-const T = { pack: 'auto', kid: 'all', range: 'all', open: new Set(), armed: null, qrOpen: null, archOpen: false };
+const T = { pack: 'auto', kid: 'all', range: 'all', open: new Set(), armed: null, qrOpen: null, archOpen: false, tab: 'auswertung', sub: 'tasks', tabSet: false, more: new Set() };
 const E = { open: false, title: '', mode: 'mix', range: 100, rounded: true, count: 10, limit: 5, tasks: [], perDay: 0, adv: false, free: false, spec: {}, useOp: {}, tab: '+', err: '' };
 
 /* Anmeldung der Lehrkraft */
@@ -1508,10 +1537,29 @@ function qrSvg(text) {
   } catch (e) { return ''; }
 }
 function mountTeacher() {
-  setApp('<div class="teacher"><section class="panel" id="t-packs"></section><section class="panel" id="t-editor" hidden></section>' +
-    '<div id="t-filters"></div><div id="t-live"></div>' +
-    '<section class="panel" id="t-manage"><h2>Kinder verwalten</h2><form class="inline" id="addkidform"><label class="sr" for="addkid">Namen der Kinder</label><textarea class="field" id="addkid" rows="3" placeholder="Namen durch Komma oder Zeilenumbruch trennen. Am besten nur Vornamen oder Kürzel."></textarea><div><button class="btn" type="submit">Kinder hinzufügen</button></div></form><ul class="kidmanage" id="t-kidlist"></ul></section></div>');
-  renderPacks(); renderEditor(); renderFilters(); renderLive(); renderManageList();
+  try { const t = sessionStorage.getItem('rr-ttab'); if (TABS.some(x => x[0] === t)) { T.tab = t; T.tabSet = true; } } catch (e) { /* Speicher nicht verfügbar */ }
+  setApp('<div class="teacher"><nav class="ttabs" role="tablist" aria-label="Bereiche" id="t-tabs"></nav>' +
+    '<div class="tpanel" id="tp-auswertung" role="tabpanel" aria-labelledby="tt-auswertung"><div id="t-filters"></div><div id="t-live"></div></div>' +
+    '<div class="tpanel" id="tp-packs" role="tabpanel" aria-labelledby="tt-packs" hidden><section class="panel" id="t-editor" hidden></section><section class="panel" id="t-packs"></section></div>' +
+    '<div class="tpanel" id="tp-kids" role="tabpanel" aria-labelledby="tt-kids" hidden>' +
+    '<section class="panel" id="t-manage"><h2>Kinder verwalten</h2><form class="inline" id="addkidform"><label class="sr" for="addkid">Namen der Kinder</label><textarea class="field" id="addkid" rows="3" placeholder="Namen durch Komma oder Zeilenumbruch trennen. Am besten nur Vornamen oder Kürzel."></textarea><div><button class="btn" type="submit">Kinder hinzufügen</button></div></form><ul class="kidmanage" id="t-kidlist"></ul></section></div></div>');
+  renderTabs(); renderPacks(); renderEditor(); renderFilters(); renderLive(); renderManageList();
+}
+const TABS = [['auswertung', 'Auswertung'], ['packs', 'Päckchen'], ['kids', 'Kinder']];
+function renderTabs() {
+  const el = $('#t-tabs'); if (!el) return;
+  const cnt = { auswertung: '', packs: store.packsLoaded ? [...store.packs.values()].filter(p => !p.archived).length : '', kids: store.kidsLoaded ? store.kids.size : '' };
+  const fid = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : null;
+  const html = TABS.map(([k, l]) => '<button role="tab" id="tt-' + k + '" data-act="ttab" data-t="' + k + '" aria-selected="' + (T.tab === k) + '" aria-controls="tp-' + k + '" tabindex="' + (T.tab === k ? 0 : -1) + '">' + l + (cnt[k] !== '' ? '<span class="cnt" aria-label="' + cnt[k] + '">' + cnt[k] + '</span>' : '') + '</button>').join('');
+  if (el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; if (fid) { const f = document.getElementById(fid); if (f) f.focus({ preventScroll: true }); } }
+  TABS.forEach(([k]) => { const p = $('#tp-' + k); if (p) p.hidden = T.tab !== k; });
+}
+function setTab(t, focus) {
+  if (!TABS.some(x => x[0] === t)) return;
+  T.tab = t; T.tabSet = true;
+  try { sessionStorage.setItem('rr-ttab', t); } catch (e) { /* Speicher nicht verfügbar */ }
+  renderTabs(); window.scrollTo(0, 0);
+  if (focus) { const b = $('#tt-' + t); if (b) b.focus({ preventScroll: true }); }
 }
 
 /* Päckchen anlegen */
@@ -1571,6 +1619,7 @@ function renderEditor() {
   const el = $('#t-editor'); if (!el) return;
   const act = document.activeElement, fk = act && act.dataset ? act.dataset.fk : null;
   el.hidden = !E.open;
+  const plist = $('#t-packs'); if (plist) plist.hidden = E.open;
   if (!E.open) { el.innerHTML = ''; return; }
   const chip = chipBtn;
   const uniq = new Set(E.tasks.map(t => t.op + t.a + '|' + t.b)).size;
@@ -1609,17 +1658,19 @@ async function savePack() {
 function packCard(p) {
   const pid = esc(p.id);
   const sess = store.sessions.filter(s => s.packId === p.id && s.done && s.tasks.length && !s.refunded);
-  const kids = new Set(sess.map(s => s.kidId)).size, open = T.qrOpen === p.id, url = linkFor(p.id);
+  const kids = new Set(sess.map(s => s.kidId)).size, open = T.qrOpen === p.id, url = linkFor(p.id), more = T.more.has(p.id);
   const armed = T.armed && T.armed.id === 'pack-' + p.id && Date.now() < T.armed.until;
   const day = berlinDay(Date.now()), today = store.sessions.filter(s => s.packId === p.id && s.tasks.length >= 1 && !s.refunded && berlinDay(s.startedAt) === day).length;
-  return '<article class="pack' + (p.archived ? ' arch' : '') + '"><div class="phead"><div><h3>' + esc(p.title) + (p.archived ? ' <span class="pill">beendet</span>' : '') + '</h3>' +
-    '<p class="muted">' + esc(packMeta(p)) + '</p><p class="muted num">angelegt ' + esc(when(p.createdAt)) + ' · ' + kids + (kids === 1 ? ' Kind' : ' Kinder') + ' · ' + sess.length + (sess.length === 1 ? ' Versuch' : ' Versuche') + '</p></div>' +
-    '<div class="pbtns">' + (p.archived ? '' : '<button class="btn small" data-act="packqr" data-id="' + pid + '" aria-expanded="' + open + '">' + (open ? 'QR-Code verbergen' : 'QR-Code zeigen') + '</button>') +
+  return '<article class="pack' + (p.archived ? ' arch' : '') + '"><div class="phead"><div class="ptitle"><h3>' + esc(p.title) + (p.archived ? ' <span class="pill">beendet</span>' : '') + '</h3>' +
+    '<p class="muted">' + esc(packMeta(p, !p.archived)) + '</p><p class="muted num">' + kids + (kids === 1 ? ' Kind' : ' Kinder') + ' · ' + sess.length + (sess.length === 1 ? ' Versuch' : ' Versuche') + ' beendet' + (p.archived ? '' : ' · heute ' + today + (today === 1 ? ' Versuch' : ' Versuche')) + ' · angelegt ' + esc(when(p.createdAt)) + '</p></div>' +
+    '<div class="pbtns">' + (p.archived ? '<button class="btn small" data-act="packarch" data-id="' + pid + '">Wieder öffnen</button>' : '<button class="btn small primary" data-act="packqr" data-id="' + pid + '" aria-expanded="' + open + '">' + (open ? 'QR-Code verbergen' : 'QR-Code zeigen') + '</button>') +
     '<button class="btn small" data-act="packsel" data-id="' + pid + '">Auswerten</button>' +
-    '<button class="btn small" data-act="packarch" data-id="' + pid + '">' + (p.archived ? 'Wieder öffnen' : 'Beenden') + '</button>' +
-    '<button class="btn small danger' + (armed ? ' armed' : '') + '" data-act="delpack" data-id="' + pid + '">' + (armed ? 'Wirklich löschen? Nochmal tippen' : 'Löschen') + '</button></div></div>' +
+    '<button class="btn small" data-act="packmore" data-id="' + pid + '" aria-expanded="' + more + '" aria-controls="more-' + pid + '">' + (more ? 'Weniger ▴' : 'Mehr ▾') + '</button></div></div>' +
     (p.archived ? '' : '<div class="perday"><label for="pd-' + pid + '">Versuche pro Tag</label><select class="field" id="pd-' + pid + '" data-perday="' + pid + '">' + perDayOptions(p.maxPerDay) + '</select>' +
-      '<span class="muted">Heute bisher ' + today + (today === 1 ? ' Versuch' : ' Versuche') + '. Ändern löscht nichts: Alle Versuche bleiben gespeichert und zählen für heute mit.</span></div>') +
+      '<span class="muted">Ändern löscht nichts.</span></div>') +
+    '<div class="morebtns" id="more-' + pid + '"' + (more ? '' : ' hidden') + '>' + (p.archived ? '' : '<button class="btn small" data-act="packarch" data-id="' + pid + '">Beenden</button>') +
+    '<button class="btn small danger' + (armed ? ' armed' : '') + '" data-act="delpack" data-id="' + pid + '">' + (armed ? 'Wirklich löschen? Nochmal tippen' : 'Löschen') + '</button>' +
+    '<span class="muted">' + (p.archived ? 'Löschen entfernt das Päckchen mit allen Ergebnissen.' : 'Beenden: Kinder können es nicht mehr rechnen, die Ergebnisse bleiben. Löschen entfernt auch alle Ergebnisse.') + '</span></div>' +
     (open && !p.archived ? qrBlock(pid, url, 'Diesen QR-Code scannen. Die Kinder rechnen dann direkt dieses Päckchen.') : '') + '</article>';
 }
 async function setPerDay(id, n) {
@@ -1637,16 +1688,18 @@ function qrBlock(id, url, text) { // id ist bereits maskiert
 }
 function renderPacks() {
   const el = $('#t-packs'); if (!el || mode !== 'lehrer') return;
-  const list = [...store.packs.values()], act = list.filter(p => !p.archived), arch = list.filter(p => p.archived);
+  const list = [...store.packs.values()].sort((x, y) => y.createdAt - x.createdAt), act = list.filter(p => !p.archived), arch = list.filter(p => p.archived); // neueste zuerst
   el.innerHTML = '<div class="sech"><h2>Päckchen</h2><button class="btn primary" data-act="newpack" data-fk="newpack">Neues Päckchen</button></div>' +
     
     (act.length ? '<div class="packlist">' + act.map(packCard).join('') + '</div>' : (store.packsLoaded ? '<p class="empty" style="padding:14px 0">Noch kein Päckchen. Lege das erste an, dann bekommst du einen QR-Code für die Kinder.</p>' : '<p class="muted">Lade …</p>')) +
     (arch.length ? '<details id="t-arch" style="margin-top:14px"' + (T.archOpen ? ' open' : '') + '><summary class="link">Beendete Päckchen (' + arch.length + ')</summary><div class="packlist" style="margin-top:10px">' + arch.map(packCard).join('') + '</div></details>' : '') +
     (act.length ? '<div class="pack" style="margin-top:12px"><div class="phead"><div><h3>Sammel-Link</h3><p class="muted">Zeigt den Kindern alle laufenden Päckchen zur Auswahl.</p></div><div class="pbtns"><button class="btn small" data-act="packqr" data-id="kind" aria-expanded="' + (T.qrOpen === 'kind') + '">' + (T.qrOpen === 'kind' ? 'QR-Code verbergen' : 'QR-Code zeigen') + '</button></div></div>' + (T.qrOpen === 'kind' ? qrBlock('kind', linkFor('kind'), 'Mit diesem QR-Code wählen die Kinder selbst ein Päckchen.') : '') + '</div>' : '');
+  if (store.packsLoaded && !list.length && !T.tabSet && T.tab !== 'packs') T.tab = 'packs'; // noch kein Päckchen: dort geht es los
+  renderTabs();
 }
 
 /* Auswertung */
-const curPack = () => T.pack === 'auto' ? ([...store.packs.values()].find(p => !p.archived) || { id: 'all' }).id : T.pack;
+const curPack = () => T.pack === 'auto' ? ([...store.packs.values()].filter(p => !p.archived).sort((x, y) => y.createdAt - x.createdAt)[0] || { id: 'all' }).id : T.pack;
 function renderFilters() {
   const el = $('#t-filters'); if (!el) return;
   const a = document.activeElement, fk = a && a.dataset ? a.dataset.fk : null, cp = curPack();
@@ -1687,14 +1740,14 @@ function overviewHtml(inPack) {
   const rows = [...by.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')).map(k => {
     const done = k.s.filter(x => x.done && x.tasks.length).sort((a, b) => a.startedAt - b.startedAt), last = done[done.length - 1];
     const live = k.s.some(x => sessionStatus(x).c === 'live'), best = done.length ? Math.max(...done.map(pctOf)) : null;
-    return '<tr class="' + (T.kid === k.id ? 'sel' : '') + '"><th scope="row"><button class="rowbtn" data-act="fkid" data-id="' + esc(k.id) + '" data-fk="k-' + esc(k.id) + '" aria-pressed="' + (T.kid === k.id) + '">' + badge(k.name, k.color) + esc(k.name) + '</button>' +
+    return '<tr role="row" class="' + (T.kid === k.id ? 'sel' : '') + '"><th scope="row" role="rowheader"><button class="rowbtn" data-act="fkid" data-id="' + esc(k.id) + '" data-fk="k-' + esc(k.id) + '" aria-pressed="' + (T.kid === k.id) + '">' + badge(k.name, k.color) + esc(k.name) + '</button>' +
       (live ? '<span class="pill live">rechnet gerade</span>' : done.length ? '' : '<span class="pill">noch nicht begonnen</span>') + '</th>' +
-      '<td class="num">' + done.length + '</td>' +
-      '<td class="num">' + (last ? pctOf(last) + ' % · ' + fmtDur(elapsedOf(last)) + (last.timedOut ? ' <span class="pill warn">Zeit abgelaufen</span>' : '') : '–') + '</td>' +
-      '<td class="num">' + (best === null ? '–' : best + ' %') + '</td><td>' + spark(done.map(pctOf).slice(-12)) + '</td></tr>';
+      '<td role="cell" class="num" data-l="Versuche">' + done.length + '</td>' +
+      '<td role="cell" class="num" data-l="Letzter Versuch">' + (last ? pctOf(last) + ' % · ' + fmtDur(elapsedOf(last)) + (last.timedOut ? ' <span class="pill warn">Zeit abgelaufen</span>' : '') : '–') + '</td>' +
+      '<td role="cell" class="num" data-l="Beste Quote">' + (best === null ? '–' : best + ' %') + '</td><td role="cell" data-l="Verlauf">' + spark(done.map(pctOf).slice(-12)) + '</td></tr>';
   }).join('');
   if (!rows) return '<p class="muted">Noch keine Kinder angelegt.</p>';
-  return '<div class="tablewrap"><table class="ov"><thead><tr><th scope="col">Kind</th><th scope="col">Versuche</th><th scope="col">Letzter Versuch</th><th scope="col">Beste Quote</th><th scope="col">Verlauf (richtig in %)</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  return '<div class="tablewrap"><table class="ov cls" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Kind</th><th scope="col" role="columnheader">Versuche</th><th scope="col" role="columnheader">Letzter Versuch</th><th scope="col" role="columnheader">Beste Quote</th><th scope="col" role="columnheader">Verlauf (richtig in %)</th></tr></thead><tbody role="rowgroup">' + rows + '</tbody></table></div>';
 }
 
 /* Linien-Diagramm: eine Reihe, eine Achse, Werte im Tooltip und in der Tabelle */
@@ -1813,7 +1866,7 @@ function renderLive() {
   let note = '';
   if (store.net === 'err') note = '<div class="notice">Die Verbindung zum Server ist gerade unterbrochen. Die Anzeige kann veraltet sein.</div>';
   let body;
-  if (!store.sessions.length && store.sessLoaded) body = '<div class="panel empty"><h2>Noch kein Versuch</h2><p>Sobald ein Kind ein Päckchen rechnet, siehst du es hier. Jede Antwort erscheint sofort.</p></div>';
+  if (!store.sessions.length && store.sessLoaded) body = '<div class="panel empty"><h2>Noch kein Versuch</h2><p>Sobald ein Kind ein Päckchen rechnet, siehst du es hier. Jede Antwort erscheint sofort.</p><p style="margin-top:12px"><button class="btn" data-act="ttab" data-t="packs">Zu den Päckchen und QR-Codes</button></p></div>';
   else {
     const kidName = T.kid !== 'all' ? ((store.kids.get(T.kid) || {}).name || (sel[0] || {}).kidName || 'Kind') : '';
     let detail = '';
@@ -1822,16 +1875,19 @@ function renderLive() {
         : kidDetail(inPack.filter(s => !s.refunded && s.kidId === T.kid && s.done && s.tasks.length).sort((x, y) => x.startedAt - y.startedAt), kidName);
     }
     const avg = doneSel.length ? doneSel.reduce((s, x) => s + elapsedOf(x), 0) / doneSel.length : 0;
-    body = '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack.filter(s => !s.refunded)) + '</section>' + detail +
-      (sel.length ? '<section class="panel"><div class="band"><div><b class="num">' + doneSel.length + '</b><span>beendete Versuche</span></div>' +
-        '<div><b class="num">' + (st.pct === null ? '–' : st.pct + ' %') + '</b><span>der Antworten richtig</span></div>' +
-        '<div><b class="num">' + (st.n ? fmtSec(st.med) : '–') + '</b><span>typische Zeit pro Aufgabe</span></div>' +
-        '<div><b class="num">' + (doneSel.length ? fmtDur(avg) : '–') + '</b><span>Gesamtzeit pro Versuch (Mittel)</span></div></div></section>' +
-        (hasEinmaleins(tasks)
-          ? '<div class="cols"><div class="stack"><section class="panel"><h2>Knifflige Aufgaben</h2>' + trickyList(tasks) + '</section><section class="panel"><h2>Nach Rechenart</h2>' + opsRow(tasks) + '</section></div>' +
-            '<section class="panel"><h2>Einmaleins-Karte</h2><p class="muted" style="margin-bottom:12px">Jedes Feld ist ein Produkt aus Mal- und Geteilt-Aufgaben, zum Beispiel 7 · 8 und 56 : 7.</p>' + einmaleins(tasks) + '</section></div>'
-          : '<div class="cols"><section class="panel"><h2>Knifflige Aufgaben</h2>' + trickyList(tasks) + '</section><section class="panel"><h2>Nach Rechenart</h2>' + opsRow(tasks) + '</section></div>') +
-        '<section><h2 style="margin:6px 0 10px">Versuche</h2><div class="rounds">' + sel.slice(0, 100).map(s => roundHtml(s, att)).join('') + '</div>' + (sel.length > 100 ? '<p class="muted" style="margin-top:10px">Angezeigt werden die letzten 100 Versuche. Wähle ein Päckchen oder ein Kind, um enger zu filtern.</p>' : '') + '</section>'
+    const bandHtml = '<section class="panel"><div class="band"><div><b class="num">' + doneSel.length + '</b><span>beendete Versuche</span></div>' +
+      '<div><b class="num">' + (st.pct === null ? '–' : st.pct + ' %') + '</b><span>der Antworten richtig</span></div>' +
+      '<div><b class="num">' + (st.n ? fmtSec(st.med) : '–') + '</b><span>typische Zeit pro Aufgabe</span></div>' +
+      '<div><b class="num">' + (doneSel.length ? fmtDur(avg) : '–') + '</b><span>Gesamtzeit pro Versuch (Mittel)</span></div></div></section>';
+    const subHtml = '<div class="subtabs" role="tablist" aria-label="Weitere Auswertung">' + [['tasks', 'Knifflige Aufgaben'], ['rounds', 'Einzelne Versuche']].map(([k, l]) =>
+      '<button role="tab" data-act="tsub" data-s="' + k + '" data-fk="sub-' + k + '" aria-selected="' + (T.sub === k) + '">' + l + (k === 'rounds' ? '<span class="cnt" aria-label="' + sel.length + '">' + sel.length + '</span>' : '') + '</button>').join('') + '</div>';
+    const tasksHtml = hasEinmaleins(tasks)
+      ? '<div class="cols"><div class="stack"><section class="panel"><h2>Knifflige Aufgaben</h2>' + trickyList(tasks) + '</section><section class="panel"><h2>Nach Rechenart</h2>' + opsRow(tasks) + '</section></div>' +
+        '<section class="panel"><h2>Einmaleins-Karte</h2><p class="muted" style="margin-bottom:12px">Jedes Feld ist ein Produkt aus Mal- und Geteilt-Aufgaben, zum Beispiel 7 · 8 und 56 : 7.</p>' + einmaleins(tasks) + '</section></div>'
+      : '<div class="cols"><section class="panel"><h2>Knifflige Aufgaben</h2>' + trickyList(tasks) + '</section><section class="panel"><h2>Nach Rechenart</h2>' + opsRow(tasks) + '</section></div>';
+    const roundsHtml = '<section><div class="rounds">' + sel.slice(0, 100).map(s => roundHtml(s, att)).join('') + '</div>' + (sel.length > 100 ? '<p class="muted" style="margin-top:10px">Angezeigt werden die letzten 100 Versuche. Wähle ein Päckchen oder ein Kind, um enger zu filtern.</p>' : '') + '</section>';
+    body = (sel.length ? bandHtml : '') + '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack.filter(s => !s.refunded)) + '</section>' + detail +
+      (sel.length ? subHtml + (T.sub === 'rounds' ? roundsHtml : tasksHtml)
         : '<div class="panel empty">Für diese Auswahl gibt es keine Versuche. Ändere oben Päckchen, Kind oder Zeitraum.</div>');
   }
   el.innerHTML = note + '<div style="display:grid;gap:18px">' + body + '</div>';
@@ -1845,6 +1901,7 @@ function renderManageList() {
     const armed = T.armed && T.armed.id === 'kid-' + k.id && Date.now() < T.armed.until;
     return '<li>' + badge(k.name, k.color) + '<span class="nm">' + esc(k.name) + '</span><button class="btn small danger' + (armed ? ' armed' : '') + '" data-act="delkid" data-id="' + esc(k.id) + '">' + (armed ? 'Wirklich löschen? Nochmal tippen' : 'Kind und alle Versuche löschen') + '</button></li>';
   }).join('') : '<li class="muted">Noch keine Kinder. Lege sie oben an, dann erscheinen sie auf den Kinder-Geräten.</li>';
+  renderTabs();
 }
 function arm(id, redraw) {
   if (T.armed && T.armed.id === id && Date.now() < T.armed.until) { T.armed = null; return true; }
@@ -1949,7 +2006,7 @@ document.addEventListener('click', async e => {
     case 'next': next(); break;
     case 'frange': T.range = d.r; renderFilters(); renderLive(); break;
     case 'fkid': T.kid = T.kid === d.id ? 'all' : d.id; renderFilters(); renderLive(); break;
-    case 'newpack': E.open = true; newPreview(); renderEditor(); { const t = $('#t-editor'); if (t) t.scrollIntoView({ block: 'nearest' }); } break;
+    case 'newpack': E.open = true; newPreview(); renderEditor(); window.scrollTo(0, 0); break;
     case 'cancelpack': E.open = false; renderEditor(); break;
     case 'emode': E.mode = d.m; E.tab = activeOps()[0]; newPreview(); renderEditor(); break;
     case 'eadv': E.adv = d.v === 'on'; if (E.adv) fitSpecToRange(); newPreview(); renderEditor(); break;
@@ -1964,7 +2021,10 @@ document.addEventListener('click', async e => {
     case 'reroll': newPreview(); renderEditor(); break;
     case 'savepack': await savePack(); break;
     case 'packqr': T.qrOpen = T.qrOpen === d.id ? null : d.id; renderPacks(); break;
-    case 'packsel': T.pack = d.id; T.kid = 'all'; renderFilters(); renderLive(); { const f = $('#t-filters'); if (f) f.scrollIntoView({ block: 'start' }); } break;
+    case 'packsel': T.pack = d.id; T.kid = 'all'; renderFilters(); renderLive(); setTab('auswertung'); break;
+    case 'ttab': setTab(d.t, true); break;
+    case 'tsub': T.sub = d.s === 'rounds' ? 'rounds' : 'tasks'; renderLive(); break;
+    case 'packmore': if (T.more.has(d.id)) T.more.delete(d.id); else T.more.add(d.id); renderPacks(); break;
     case 'packarch': { const p = store.packs.get(d.id); if (p) { const was = p.archived, ok = await dbWrite(() => sb.from('packs').update({ archived: !was }).eq('id', d.id)); if (ok) { p.archived = !was; renderPacks(); renderFilters(); renderLive(); } toast(ok ? (was ? 'Päckchen wieder geöffnet.' : 'Päckchen beendet. Die Kinder sehen einen Hinweis.') : 'Das hat nicht geklappt.'); } break; }
     case 'delpack': if (arm('pack-' + d.id, renderPacks)) { await deletePack(d.id); renderPacks(); renderFilters(); renderLive(); } break;
     case 'qrbig': openBig(d.id); break;
@@ -2018,6 +2078,12 @@ document.addEventListener('toggle', e => {
 }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeBig(); return; }
+  const tb = e.target.closest && e.target.closest('[role=tablist]'); // Pfeiltasten wechseln den Reiter
+  if (tb && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    const bs = [...tb.querySelectorAll('[role=tab]')], i = bs.indexOf(e.target);
+    if (i >= 0) { e.preventDefault(); const j = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length; bs[j].focus({ preventScroll: true }); bs[j].click(); }
+    return;
+  }
   if (mode !== 'kind' || K.screen !== 'play' || K.leaveAsk) return;
   const tg = e.target.tagName;
   if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'BUTTON' || tg === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
