@@ -19,6 +19,10 @@ Die App besteht aus einer einzigen Webseite (`index.html`) und läuft **nur übe
   - **Nichts vertrocknet und nichts geht verloren.** Ein schwacher Versuch ergibt einen kleinen Keimling neben den größeren Pflanzen der früheren Versuche, er löscht nichts und lässt keine Pflanze eingehen. So bleibt der Fortschritt über die Wochen sichtbar, und das Beet motiviert auch Kinder, denen das Rechnen schwerfällt.
   - **Alte Versuche sind automatisch dabei.** Das Beet wird bei jedem Öffnen aus den gespeicherten Versuchen berechnet. Dafür ist keine Änderung an der Datenbank nötig.
   - Wer in den Systemeinstellungen „Bewegung reduzieren“ eingeschaltet hat, sieht die Pflanze sofort fertig, ohne Wachstum. Screenreader bekommen zu jeder Pflanze einen Text („Versuch 3: 8 von 10 richtig. Pflanze: Knospe“).
+- **„Bist du das?“ vor jedem Start:** Tippt ein Kind seinen Namen an, kommt zuerst die Rückfrage mit großem Namen: „Ja, das bin ich“ oder „Nein, zurück“. Das fängt Vertipper ab (zum Beispiel zwei Kinder mit ähnlichem Namen) und lässt Kinder kurz innehalten, bevor sie unter dem Namen eines anderen rechnen. Es gibt bewusst kein Passwort und keine PIN. Erst nach der Bestätigung wird das Beet des Kindes geladen, andere Kinder sehen also nichts davon, wenn sie nur kurz antippen.
+- **Schutz beim Rechnen:** Mitten im Versuch fragt „Spieler wechseln“ nach („Aufhören? Dein Versuch ist schon gespeichert und zählt für heute“), sobald mindestens eine Aufgabe beantwortet ist. Davor geht es ohne Rückfrage, denn dann zählt nichts. Auch ein versehentliches Neuladen oder Schließen des Tabs wird vom Browser abgefragt, und das Nach-unten-Wischen lädt die Seite nicht mehr neu.
+- **Unterbrochenen Versuch weiterrechnen:** Wer einen Versuch abgebrochen hat (Tab geschlossen, Akku leer, Gerät gewechselt), sieht beim nächsten Öffnen „Du hast schon angefangen. 3 von 8 Aufgaben hast du schon gerechnet“ und kann mit „Weiterrechnen“ an der Stelle fortfahren. Ein weitergerechneter Versuch zählt nur einmal für das Tageslimit und wird auch dann nicht abgelehnt, wenn das Limit inzwischen erreicht ist. Er wird nur angeboten, solange er nicht beendet ist, höchstens 30 Minuten zurückliegt und die Zeitgrenze noch nicht abgelaufen ist (die Zeit läuft in der Pause weiter). Läuft der Versuch gerade auf einem anderen Gerät (in den letzten 10 Sekunden gespeichert), wird er nicht angeboten.
+- **Versuch zurückgeben (für dich):** In der Liste „Versuche“ hat jeder Versuch den Knopf „Versuch zurückgeben“, zum Beispiel wenn ein Kind unter falschem Namen gerechnet oder nur durchgeklickt hat. Der Versuch zählt dann nicht mehr für das Tageslimit, nicht im Beet und Verlauf des Kindes und nicht in deiner Auswertung. Er wird **nicht gelöscht**, ist gestrichelt als „zurückgegeben“ markiert und lässt sich mit „Rückgabe zurücknehmen“ wieder in die Wertung holen. Das Kind hat dadurch heute wieder einen Versuch frei.
 - **Zeit wird gestoppt:** pro Aufgabe und insgesamt. Die Kinder sehen die vergangene Zeit groß, die Restzeit klein daneben. Läuft die Zeitgrenze ab, bricht die App ab und speichert, was bis dahin gerechnet wurde.
 - **Live-Ansicht für dich:** Jede Antwort erscheint sofort auf deinem Gerät, mit Zeit, Fehlern und Auswertung nach Kind und Päckchen.
 
@@ -71,11 +75,11 @@ Der Schlüssel in `config.js` (`sb_publishable_…`) ist **öffentlich gedacht**
 
 | Wer | Darf |
 |---|---|
-| Kinder (nicht angemeldet) | Namen und Päckchen lesen, einen eigenen Versuch speichern, den eigenen Verlauf abrufen. Mehr nicht. |
+| Kinder (nicht angemeldet) | Namen und Päckchen lesen, einen eigenen Versuch speichern, den eigenen Verlauf abrufen, einen unterbrochenen Versuch weiterrechnen. Mehr nicht. |
 | Du (angemeldet) | Alles lesen, anlegen, ändern und löschen. |
 | Alle anderen | Nichts. |
 
-Ergebnisse anderer Kinder können Kinder **nicht** auslesen. Der Supabase-Sicherheitscheck zeigt zwei Hinweise zu `save_session` und `kid_history`. Das ist gewollt, denn genau diese zwei Funktionen dürfen die Kinder aufrufen.
+Ergebnisse anderer Kinder können Kinder **nicht** auslesen. Der Supabase-Sicherheitscheck zeigt Hinweise zu `save_session`, `kid_history`, `kid_today` und `kid_resume`. Das ist gewollt, denn genau diese Funktionen dürfen die Kinder aufrufen. Sie geben nur Daten zu dem einen Kind zurück, dessen Kennung mitgeschickt wird, und nur das eigene Ergebnis dieses Kindes.
 
 Das **Passwort** und der **secret key** gehören nie in eine Datei im Repository.
 
@@ -85,7 +89,7 @@ Das **Passwort** und der **secret key** gehören nie in eine Datei im Repository
 - **Passwort vergessen:** Im Supabase-Dashboard unter Authentication → Users beim Konto ein neues Passwort setzen.
 - **Sicherung:** Für eine Sicherung aller Daten im Dashboard unter Table Editor die Tabellen als CSV exportieren.
 - **Neues Supabase-Projekt?** `supabase/schema.sql` im SQL Editor ausführen (das Skript lässt sich gefahrlos wiederholen), danach Project URL und Publishable key in `config.js` ersetzen.
-- **Altes Datenbank-Skript eingespielt?** Dann einmal die aktuelle `supabase/schema.sql` ausführen. Sie ergänzt die Spalte `spec` (für „Genau einstellen“) sowie `max_per_day` und die Funktion `kid_today` (für „Versuche pro Tag“). In deinem Projekt „rechenrunde“ ist beides schon angelegt. Ohne diese Ergänzung kann das Limit nicht gespeichert werden.
+- **Altes Datenbank-Skript eingespielt?** Dann einmal die aktuelle `supabase/schema.sql` ausführen. Sie ergänzt die Spalte `spec` (für „Genau einstellen“) sowie `max_per_day` und die Funktion `kid_today` (für „Versuche pro Tag“). Für „Versuch zurückgeben“ und „Weiterrechnen“ kommen die Spalte `refunded` und die Funktion `kid_resume` dazu. In deinem Projekt „rechenrunde“ ist alles schon angelegt. Ohne diese Ergänzungen funktionieren Limit, Zurückgeben und Weiterrechnen nicht.
 
 ## Dateien
 

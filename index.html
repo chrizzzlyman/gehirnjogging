@@ -267,6 +267,16 @@ del { color: var(--bad); text-decoration-thickness: 3px; }
 .cmp { display: grid; gap: 6px; margin: 14px 0; }
 .cmp .up { color: var(--good); font-weight: 700; }
 .cmp .down { color: var(--bad); font-weight: 700; }
+html, body { overscroll-behavior-y: none; } /* kein Neuladen durch Nach-unten-Wischen mitten im Versuch */
+.confirm { display: flex; align-items: center; gap: 16px; margin: 20px 0 22px; }
+.confirm .nm { font: 700 clamp(2rem, 9vw, 3rem)/1.1 var(--font-display); overflow-wrap: anywhere; }
+.modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(10, 20, 50, .6); display: grid; place-items: center; padding: 18px; }
+.modal { background: var(--sheet); color: var(--ink); border: 2px solid var(--ink); border-radius: 12px; padding: 20px; width: 100%; max-width: 420px; box-shadow: 0 6px 0 var(--ink); display: grid; gap: 12px; }
+.modal h2 { font: 700 1.7rem/1.1 var(--font-display); margin: 0; }
+.modal p { margin: 0; }
+details.round.refunded { border-style: dashed; opacity: .75; }
+.rbtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.refnote { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: .92rem; }
 /* Beet: jeder Versuch ist eine Pflanze (Keimling bis Blüte), nach Tagen gruppiert */
 .beet-panel { display: grid; gap: 6px; }
 .beet-panel.after { margin-top: 24px; }
@@ -780,7 +790,7 @@ function normSession(d) {
   const started = tsOf(d.started_at);
   return {
     id: String(d.id), kidId: String(d.kid_id || ''), packId: String(d.pack_id || ''), startedAt: started, updatedAt: tsOf(d.updated_at) || started, seenAt: 0,
-    total: Math.min(100, +d.total || tasks.length), done: !!d.done, timedOut: !!d.timed_out, elapsedMs: Math.max(0, +d.elapsed_ms || 0), limitMin: Math.max(0, +d.limit_min || 0), tasks,
+    total: Math.min(100, +d.total || tasks.length), refunded: !!d.refunded, done: !!d.done, timedOut: !!d.timed_out, elapsedMs: Math.max(0, +d.elapsed_ms || 0), limitMin: Math.max(0, +d.limit_min || 0), tasks,
     kidName: '?', kidColor: COLORS[0], packTitle: '', ops: [], range: 100
   };
 }
@@ -980,11 +990,11 @@ function renderStart() {
 const K = {
   gate: 'loading', screen: 'pick', pack: null, kid: null, history: [], histState: 'idle', tasks: [], idx: 0, input: '', phase: 'ask',
   results: [], shownAt: 0, startedAt: 0, limitMs: 0, session: null, q: null, saveState: 'idle',
-  fbTimer: null, clockTimer: null, praise: 0, prev: null, cur: null, today: null
+  fbTimer: null, clockTimer: null, praise: 0, prev: null, cur: null, today: null, resume: null, resumed: false, leaveAsk: false
 };
 function resetKid() {
   clearTimeout(K.fbTimer); stopClock();
-  K.screen = 'pick'; K.kid = null; K.pack = null; K.q = null; K.session = null; K.saveState = 'idle'; K.history = []; K.histState = 'idle';
+  K.screen = 'pick'; K.kid = null; K.pack = null; K.q = null; K.session = null; K.saveState = 'idle'; K.history = []; K.histState = 'idle'; K.resume = null; K.leaveAsk = false;
 }
 function kidGate() {
   if (dbStatus === 'none') return 'none';
@@ -1006,11 +1016,11 @@ function kidDataChanged() {
 function renderKid() {
   clearTimeout(K.growTimer);
   renderTop();
-  if (K.screen === 'play') setApp(playHtml());
+  if (K.screen === 'play') { setApp(playHtml() + (K.leaveAsk ? leaveHtml() : '')); if (K.leaveAsk) { const b = $('[data-act=stay]'); if (b) b.focus(); } }
   else if (K.screen === 'result') { setApp(resultHtml()); growNew(); }
   else {
     const g = K.gate = kidGate();
-    if (g === 'ok') { K.pack = store.packs.get(route.pack); setApp(K.screen === 'ready' ? readyHtml() : pickHtml()); }
+    if (g === 'ok') { K.pack = store.packs.get(route.pack); setApp(K.screen === 'ready' ? readyHtml() : K.screen === 'confirm' ? confirmHtml() : pickHtml()); }
     else setApp(gateHtml(g));
   }
   updateConn();
@@ -1040,6 +1050,20 @@ function renderKidListOnly() {
 function pickHtml() {
   return '<section class="kid"><div class="notice" id="notice" role="status" hidden></div><span class="packname">' + esc(K.pack.title) + '</span><h1 class="h">Wer rechnet?</h1><p class="lead">Tippe auf deinen Namen.</p><div id="kidlist">' + kidListHtml() + '</div></section>';
 }
+// Rückfrage nach der Namenswahl: verhindert Vertipper (Jakob L. / Jakob M.) und stilles Rechnen unter fremdem Namen
+function confirmHtml() {
+  return '<section class="kid"><div class="notice" id="notice" role="status" hidden></div><span class="packname">' + esc(K.pack.title) + '</span><h1 class="h">Bist du das?</h1>' +
+    '<div class="confirm">' + badge(K.kid.name, K.kid.color) + '<span class="nm">' + esc(K.kid.name) + '</span></div>' +
+    '<p class="lead">Rechne nur unter deinem eigenen Namen. Dein Ergebnis kommt in dein Beet.</p>' +
+    '<div class="actions-row"><button class="btn primary big" data-act="confirmkid">Ja, das bin ich</button><button class="btn big" data-act="notme">Nein, zurück</button></div></section>';
+}
+function leaveHtml() {
+  return '<div class="modal-bg"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="lv-h" aria-describedby="lv-p"><h2 id="lv-h">Aufhören?</h2>' +
+    '<p id="lv-p">Dein Versuch ist schon gespeichert und zählt für heute. Du kannst gleich weiterrechnen, die Zeit läuft aber weiter.</p>' +
+    '<p class="muted">Falscher Name? Sag es deiner Lehrkraft, sie kann den Versuch zurückgeben.</p>' +
+    '<div class="actions-row"><button class="btn primary big" data-act="stay">Weiterrechnen</button><button class="btn big" data-act="leave">Aufhören</button></div></div></div>';
+}
+function leaveToPick() { K.leaveAsk = false; K.screen = 'pick'; K.kid = null; K.resume = null; clearTimeout(K.fbTimer); stopClock(); renderKid(); }
 function packMeta(p) {
   return MODES[p.mode].label + ' · ' + (p.spec ? specLabel(p.spec) + (p.spec.max ? ' · ' + rangeLabel(p.spec.max) : '') : rangeLabel(p.range)) + (p.maxPerDay ? ' · ' + perDayLabel(p.maxPerDay) + ' pro Tag' : '') + ' · ' + p.tasks.length + ' Aufgaben · ' + (p.limitMin ? p.limitMin + ' Min.' : 'ohne Zeitlimit');
 }
@@ -1060,7 +1084,7 @@ function readyHtml() {
   else if (K.histState === 'failed') info = '<div class="panel hint"><p class="muted">Dein Verlauf lässt sich gerade nicht laden. Du kannst trotzdem rechnen.</p></div>';
   else if (n) {
     const last = h[n - 1], best = bestOf(h);
-    info = '<div class="panel hint">' + (dayLimitReached() ? '' : '<p>Das wird dein <b>Versuch ' + (n + 1) + '</b>.</p>') + '<p class="muted num">Letzter Versuch: ' + correctOf(last) + ' von ' + totalOf(last) + ' richtig in ' + fmtDur(elapsedOf(last)) + '.<br>' + MEDAL + 'Dein bestes Ergebnis: ' + correctOf(best) + ' von ' + totalOf(best) + ' richtig in ' + fmtDur(elapsedOf(best)) + '.</p></div>';
+    info = '<div class="panel hint">' + (dayLimitReached() || K.resume ? '' : '<p>Das wird dein <b>Versuch ' + (n + 1) + '</b>.</p>') + '<p class="muted num">Letzter Versuch: ' + correctOf(last) + ' von ' + totalOf(last) + ' richtig in ' + fmtDur(elapsedOf(last)) + '.<br>' + MEDAL + 'Dein bestes Ergebnis: ' + correctOf(best) + ' von ' + totalOf(best) + ' richtig in ' + fmtDur(elapsedOf(best)) + '.</p></div>';
   }
   const di = dayInfo(); let dayHtml = '', canStart = true;
   if (K.histState !== 'loading' && di.max && di.known) {
@@ -1069,17 +1093,37 @@ function readyHtml() {
       dayHtml = '<div class="panel hint" id="daydone"><p><b>Für heute sind alle ' + di.max + (di.max === 1 ? ' Versuch' : ' Versuche') + ' gemacht.</b></p><p class="muted">Morgen geht es weiter.</p></div>';
     } else dayHtml = '<p class="muted num" id="dayleft">Heute noch ' + (di.max - di.used) + (di.max - di.used === 1 ? ' Versuch' : ' Versuche') + ' (von ' + di.max + ').</p>';
   }
+  const rs = K.histState === 'ready' ? K.resume : null;
+  if (rs) {
+    if (!canStart) dayHtml = '';
+    dayHtml = '<div class="panel hint" id="resume"><p><b>Du hast schon angefangen.</b></p><p class="muted num">' + rs.answered + ' von ' + rs.total + ' Aufgaben hast du schon gerechnet.' + (p.limitMin ? ' Die Zeit ist in der Pause weitergelaufen.' : '') + '</p></div>' + dayHtml;
+  }
   const lim = p.limitMin ? 'Du hast ' + p.limitMin + (p.limitMin === 1 ? ' Minute' : ' Minuten') + ' Zeit. Dann hört die App von selbst auf.' : 'Die Uhr läuft mit. Nimm dir so viel Zeit, wie du brauchst.';
   return '<section class="kid"><div class="notice" id="notice" role="status" hidden></div><span class="packname">' + esc(p.title) + '</span><h1 class="h">Hallo ' + esc(K.kid.name) + '!</h1>' +
     '<p class="lead num">' + p.tasks.length + ' Aufgaben' + (p.spec ? (p.spec.max ? ', ' + esc(rangeLabel(p.spec.max)) : '') : ', ' + esc(rangeLabel(p.range))) + '. ' + lim + '</p>' + info + dayHtml +
-    (canStart ? '<button class="btn primary big" data-act="start" ' + (K.histState === 'loading' ? 'disabled' : '') + '>' + (n ? 'Versuch ' + (n + 1) + ' starten' : 'Los geht\'s') + '</button>' : '<button class="btn big" data-act="finish">Fertig</button>') + (K.histState === 'ready' ? beetPanel(null, false, ' after') : '') + '</section>';
+    (rs ? '<div class="actions-row"><button class="btn primary big" data-act="resume">Weiterrechnen</button>' + (canStart ? '<button class="btn big" data-act="start">Neu anfangen</button>' : '') + '</div>'
+      : canStart ? '<button class="btn primary big" data-act="start" ' + (K.histState === 'loading' ? 'disabled' : '') + '>' + (n ? 'Versuch ' + (n + 1) + ' starten' : 'Los geht\'s') + '</button>' : '<button class="btn big" data-act="finish">Fertig</button>') + (K.histState === 'ready' ? beetPanel(null, false, ' after') : '') + '</section>';
+}
+const markRunning = () => { try { localStorage.setItem('rr-run', JSON.stringify({ id: K.session.id, t: Date.now() })); } catch (e) { /* Speicher nicht verfügbar */ } };
+const clearRunning = () => { try { localStorage.removeItem('rr-run'); } catch (e) { /* Speicher nicht verfügbar */ } };
+// Ein Versuch kann weitergerechnet werden, wenn er noch nicht beendet ist, die Zeit nicht abgelaufen ist
+// und er nicht gerade auf einem anderen Gerät läuft (mindestens 10 Sekunden nichts gespeichert) oder auf diesem Gerät begonnen wurde.
+function makeResume(row, pack) {
+  const answered = (Array.isArray(row.tasks) ? row.tasks : []).slice(0, 100).map(normTask).filter(Boolean);
+  if (!answered.length || answered.length >= pack.tasks.length) return null;
+  const idle = Math.max(0, +row.idle_ms || 0), age = Math.max(0, +row.elapsed_ms || 0) + idle, limitMs = pack.limitMin * 60000;
+  let mine = false;
+  try { const m = JSON.parse(localStorage.getItem('rr-run') || 'null'); mine = !!m && m.id === String(row.id); } catch (e) { mine = false; }
+  if (!mine && idle < 10000) return null;
+  if (limitMs ? age >= limitMs : idle > 15 * 60000) return null;
+  return { id: String(row.id), answered: answered.length, total: pack.tasks.length, tasks: answered, age, fetchedAt: Date.now() };
 }
 async function fetchHistory() {
   const kid = K.kid, pack = K.pack;
-  K.history = []; K.histState = 'idle'; K.today = null;
+  K.history = []; K.histState = 'idle'; K.today = null; K.resume = null;
   if (!sb || dbStatus !== 'ready' || !kid || !pack) return;
   K.histState = 'loading';
-  let list = [], failed = false, today = null;
+  let list = [], failed = false, today = null, resume = null;
   try {
     const r = await sb.rpc('kid_history', { p_kid: kid.id, p_pack: pack.id });
     if (r.error) throw r.error;
@@ -1090,8 +1134,13 @@ async function fetchHistory() {
     const row = !r.error && Array.isArray(r.data) ? r.data[0] : null;
     if (row) today = { used: Math.max(0, +row.used || 0), max: Number.isInteger(row.max_per_day) && row.max_per_day >= 1 ? row.max_per_day : 0 };
   } catch (e) { today = null; }
+  try { // unterbrochener Versuch zum Weiterrechnen. Schlägt das fehl, gibt es einfach keinen.
+    const r = await sb.rpc('kid_resume', { p_kid: kid.id, p_pack: pack.id });
+    const row = !r.error && Array.isArray(r.data) ? r.data[0] : null;
+    if (row) resume = makeResume(row, pack);
+  } catch (e) { resume = null; }
   if (K.kid !== kid) return;
-  K.history = list; K.histState = failed ? 'failed' : 'ready'; K.today = today;
+  K.history = list; K.histState = failed ? 'failed' : 'ready'; K.today = today; K.resume = resume;
   if (mode === 'kind' && K.screen === 'ready') renderKid();
 }
 
@@ -1277,12 +1326,30 @@ function startRound() {
   const p = K.pack, now = Date.now();
   K.tasks = shuffle(p.tasks);
   K.idx = 0; K.results = []; K.input = ''; K.phase = 'ask'; K.screen = 'play'; K.saveState = 'idle'; K.cur = null; K.prev = null;
-  K.limitMs = p.limitMin * 60000; K.startedAt = now;
+  K.limitMs = p.limitMin * 60000; K.startedAt = now; K.resumed = false; K.leaveAsk = false; K.resume = null;
   K.session = {
     id: uuid(), kidId: K.kid.id, packId: p.id, startedAt: now, updatedAt: now, total: K.tasks.length, limitMin: p.limitMin,
     done: false, timedOut: false, elapsedMs: 0, tasks: []
   };
   K.q = { data: null, running: false, dirty: false, retries: 0 };
+  markRunning();
+  renderKid(); renderClock(); startClock(); K.shownAt = performance.now();
+  queueSave();
+}
+function resumeRound() { // einen unterbrochenen Versuch an der Stelle fortsetzen, an der er stehen geblieben ist
+  const r = K.resume, p = K.pack; if (!r || !K.kid || !p) return;
+  const now = Date.now(), age = r.age + (now - r.fetchedAt), limitMs = p.limitMin * 60000;
+  const key = t => t.op + '|' + t.a + '|' + t.b, rest = p.tasks.slice();
+  r.tasks.forEach(t => { const i = rest.findIndex(x => key(x) === key(t)); if (i >= 0) rest.splice(i, 1); });
+  rest.length = Math.min(rest.length, p.tasks.length - r.tasks.length); // Sicherheitsnetz: die Gesamtzahl bleibt die des Päckchens
+  if (!rest.length || (limitMs && age >= limitMs)) { K.resume = null; renderKid(); return; }
+  K.tasks = r.tasks.map(t => ({ op: t.op, a: t.a, b: t.b, answer: t.answer })).concat(shuffle(rest));
+  K.results = r.tasks.map(t => Object.assign({}, t));
+  K.idx = r.tasks.length; K.input = ''; K.phase = 'ask'; K.screen = 'play'; K.saveState = 'idle'; K.cur = null; K.prev = null; K.praise = K.results.filter(isOk).length;
+  K.limitMs = limitMs; K.startedAt = now - age; K.resumed = true; K.leaveAsk = false;
+  K.session = { id: r.id, kidId: K.kid.id, packId: p.id, startedAt: now - age, updatedAt: now, total: K.tasks.length, limitMin: p.limitMin, done: false, timedOut: false, elapsedMs: age, tasks: K.results.slice() };
+  K.q = { data: null, running: false, dirty: false, retries: 0 };
+  K.resume = null; markRunning();
   renderKid(); renderClock(); startClock(); K.shownAt = performance.now();
   queueSave();
 }
@@ -1293,11 +1360,12 @@ function finishAttempt(timedOut) {
   K.prev = K.history.length ? K.history[K.history.length - 1] : null;
   K.cur = { id: 'lokal', kidId: s.kidId, packId: s.packId, startedAt: s.startedAt, updatedAt: s.updatedAt, total: s.total, done: s.done, timedOut: s.timedOut, elapsedMs: s.elapsedMs, limitMin: s.limitMin, tasks: s.tasks.map(t => Object.assign({}, t)) };
   K.history.push(K.cur);
-  if (K.today && s.tasks.length) K.today.used++;
+  if (K.today && s.tasks.length && !K.resumed) K.today.used++; // ein weitergerechneter Versuch ist schon mitgezählt
+  clearRunning();
 }
 function timeUp() {
   if (K.screen !== 'play' || !K.session || K.session.done) return;
-  clearTimeout(K.fbTimer); stopClock();
+  K.leaveAsk = false; clearTimeout(K.fbTimer); stopClock();
   finishAttempt(true); queueSave();
   K.screen = 'result'; renderKid(); $('#app').focus({ preventScroll: true });
 }
@@ -1345,8 +1413,12 @@ function next() {
   renderKid();
   if (K.screen === 'result') $('#app').focus({ preventScroll: true }); else renderClock();
 }
-async function chooseKid(kid) {
-  K.kid = kid; K.screen = 'ready'; K.histState = 'loading';
+function chooseKid(kid) { // erst nachfragen "Bist du das?", dann erst Verlauf und Versuche laden
+  K.kid = kid; K.screen = 'confirm'; K.history = []; K.histState = 'idle'; K.today = null; K.resume = null;
+  renderKid(); $('#app').focus({ preventScroll: true });
+}
+async function confirmKid() {
+  K.screen = 'ready'; K.histState = 'loading';
   renderKid(); $('#app').focus({ preventScroll: true });
   await fetchHistory();
 }
@@ -1536,10 +1608,10 @@ async function savePack() {
 /* Päckchen-Liste */
 function packCard(p) {
   const pid = esc(p.id);
-  const sess = store.sessions.filter(s => s.packId === p.id && s.done && s.tasks.length);
+  const sess = store.sessions.filter(s => s.packId === p.id && s.done && s.tasks.length && !s.refunded);
   const kids = new Set(sess.map(s => s.kidId)).size, open = T.qrOpen === p.id, url = linkFor(p.id);
   const armed = T.armed && T.armed.id === 'pack-' + p.id && Date.now() < T.armed.until;
-  const day = berlinDay(Date.now()), today = store.sessions.filter(s => s.packId === p.id && s.tasks.length >= 1 && berlinDay(s.startedAt) === day).length;
+  const day = berlinDay(Date.now()), today = store.sessions.filter(s => s.packId === p.id && s.tasks.length >= 1 && !s.refunded && berlinDay(s.startedAt) === day).length;
   return '<article class="pack' + (p.archived ? ' arch' : '') + '"><div class="phead"><div><h3>' + esc(p.title) + (p.archived ? ' <span class="pill">beendet</span>' : '') + '</h3>' +
     '<p class="muted">' + esc(packMeta(p)) + '</p><p class="muted num">angelegt ' + esc(when(p.createdAt)) + ' · ' + kids + (kids === 1 ? ' Kind' : ' Kinder') + ' · ' + sess.length + (sess.length === 1 ? ' Versuch' : ' Versuche') + '</p></div>' +
     '<div class="pbtns">' + (p.archived ? '' : '<button class="btn small" data-act="packqr" data-id="' + pid + '" aria-expanded="' + open + '">' + (open ? 'QR-Code verbergen' : 'QR-Code zeigen') + '</button>') +
@@ -1713,28 +1785,31 @@ function trickyList(tasks) {
   }).join('') + '</ul>';
 }
 function roundHtml(s, att) {
-  const st = stats(s.tasks), status = sessionStatus(s), missed = Math.max(0, totalOf(s) - s.tasks.length);
+  const st = stats(s.tasks), status = s.refunded ? { c: '', t: 'zurückgegeben' } : sessionStatus(s), missed = Math.max(0, totalOf(s) - s.tasks.length);
   const rows = s.tasks.map(t => {
     const ok = isOk(t);
     return '<li class="' + (ok ? 'ok' : 'bad') + '"><span class="ex num">' + esc(exprText(t)) + ' = ' + (ok ? esc(fmtN(t.answer)) : '<del>' + (Number.isFinite(t.given) ? esc(fmtN(t.given)) : '?') + '</del> <span class="fix">' + esc(fmtN(t.answer)) + '</span>') + '</span><span class="mk">' + (ok ? '✓' : '✗') + '</span><span class="tm num">' + fmtSec(t.ms) + '</span></li>';
   }).join('');
   const armed = T.armed && T.armed.id === s.id && Date.now() < T.armed.until;
   const title = s.packTitle || (s.ops.length ? s.ops.map(o => OPLABEL[o]).join(', ') + ' · ' + rangeLabel(s.range) : 'Freies Üben');
-  return '<details class="round" data-id="' + esc(s.id) + '"' + (T.open.has(s.id) ? ' open' : '') + '><summary data-fk="sum-' + esc(s.id) + '">' + badge(s.kidName, s.kidColor) +
+  return '<details class="round' + (s.refunded ? ' refunded' : '') + '" data-id="' + esc(s.id) + '"' + (T.open.has(s.id) ? ' open' : '') + '><summary data-fk="sum-' + esc(s.id) + '">' + badge(s.kidName, s.kidColor) +
     '<span class="who"><b>' + esc(s.kidName) + '</b><span>' + esc(when(s.startedAt)) + (att.get(s.id) ? ' · Versuch ' + att.get(s.id) : '') + ' · ' + esc(title) + (s.done ? '' : ' · ' + s.tasks.length + ' von ' + totalOf(s)) + '</span></span>' +
     '<span class="sc num">' + st.c + '/' + totalOf(s) + '<small><span class="pill ' + status.c + '">' + status.t + '</span></small></span></summary>' +
     '<div class="body"><p class="muted num" style="margin-top:10px">Gesamtzeit ' + fmtDur(elapsedOf(s)) + (s.limitMin ? ' von ' + s.limitMin + ' Min.' : '') + ' · typisch ' + fmtSec(st.med) + ' pro Aufgabe' + (missed && s.done ? ' · ' + missed + ' nicht beantwortet' : '') + '</p>' +
     (rows ? '<ul class="tasks">' + rows + '</ul>' : '<p class="muted">Noch keine Aufgabe beantwortet.</p>') +
-    '<button class="btn small danger' + (armed ? ' armed' : '') + '" data-act="delround" data-id="' + esc(s.id) + '" data-fk="del-' + esc(s.id) + '">' + (armed ? 'Wirklich löschen? Nochmal tippen' : 'Versuch löschen') + '</button></div></details>';
+    (s.refunded ? '<p class="refnote">Zurückgegeben: Dieser Versuch zählt nicht für das Tageslimit, nicht im Verlauf des Kindes und nicht in der Auswertung. Er bleibt gespeichert.</p>' : '') +
+    '<div class="rbtns"><button class="btn small" data-act="refund" data-id="' + esc(s.id) + '" data-fk="ref-' + esc(s.id) + '">' + (s.refunded ? 'Rückgabe zurücknehmen' : 'Versuch zurückgeben') + '</button>' +
+    (s.refunded ? '' : '<span class="muted">Zum Beispiel bei falschem Namen oder Durchklicken: Das Kind bekommt den Versuch zurück.</span>') +
+    '<button class="btn small danger' + (armed ? ' armed' : '') + '" data-act="delround" data-id="' + esc(s.id) + '" data-fk="del-' + esc(s.id) + '">' + (armed ? 'Wirklich löschen? Nochmal tippen' : 'Versuch löschen') + '</button></div></div></details>';
 }
 function renderLive() {
   const el = $('#t-live'); if (!el || mode !== 'lehrer') return;
   const a = document.activeElement, fk = a && a.dataset ? a.dataset.fk : null, cp = curPack();
   store.sessions.forEach(decorate);
-  const att = attemptMap(store.sessions);
+  const att = attemptMap(store.sessions.filter(s => !s.refunded));
   const inPack = store.sessions.filter(s => (cp === 'all' || s.packId === cp) && inRange(s));
-  const sel = inPack.filter(s => T.kid === 'all' || s.kidId === T.kid);
-  const tasks = sel.flatMap(s => s.tasks), st = stats(tasks), doneSel = sel.filter(s => s.done && s.tasks.length);
+  const sel = inPack.filter(s => T.kid === 'all' || s.kidId === T.kid), counted = sel.filter(s => !s.refunded);
+  const tasks = counted.flatMap(s => s.tasks), st = stats(tasks), doneSel = counted.filter(s => s.done && s.tasks.length);
   let note = '';
   if (store.net === 'err') note = '<div class="notice">Die Verbindung zum Server ist gerade unterbrochen. Die Anzeige kann veraltet sein.</div>';
   let body;
@@ -1744,10 +1819,10 @@ function renderLive() {
     let detail = '';
     if (T.kid !== 'all') {
       detail = cp === 'all' ? '<section class="panel"><h2>Verlauf von ' + esc(kidName) + '</h2><p class="muted">Wähle oben ein Päckchen, dann siehst du hier, wie sich das Kind verbessert.</p></section>'
-        : kidDetail(inPack.filter(s => s.kidId === T.kid && s.done && s.tasks.length).sort((x, y) => x.startedAt - y.startedAt), kidName);
+        : kidDetail(inPack.filter(s => !s.refunded && s.kidId === T.kid && s.done && s.tasks.length).sort((x, y) => x.startedAt - y.startedAt), kidName);
     }
     const avg = doneSel.length ? doneSel.reduce((s, x) => s + elapsedOf(x), 0) / doneSel.length : 0;
-    body = '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack) + '</section>' + detail +
+    body = '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack.filter(s => !s.refunded)) + '</section>' + detail +
       (sel.length ? '<section class="panel"><div class="band"><div><b class="num">' + doneSel.length + '</b><span>beendete Versuche</span></div>' +
         '<div><b class="num">' + (st.pct === null ? '–' : st.pct + ' %') + '</b><span>der Antworten richtig</span></div>' +
         '<div><b class="num">' + (st.n ? fmtSec(st.med) : '–') + '</b><span>typische Zeit pro Aufgabe</span></div>' +
@@ -1776,6 +1851,14 @@ function arm(id, redraw) {
   T.armed = { id, until: Date.now() + 4000 }; redraw();
   setTimeout(() => { if (T.armed && T.armed.id === id && Date.now() >= T.armed.until) { T.armed = null; redraw(); } }, 4100);
   return false;
+}
+async function toggleRefund(id) { // nichts wird gelöscht: Der Versuch bleibt gespeichert, zählt aber nicht mehr
+  const s = store.sessMap.get(id); if (!s) return;
+  const to = !s.refunded;
+  const ok = await dbWrite(() => sb.from('sessions').update({ refunded: to }).eq('id', id));
+  if (ok) s.refunded = to;
+  toast(ok ? (to ? 'Versuch zurückgegeben. ' + s.kidName + ' hat dafür wieder einen Versuch frei.' : 'Rückgabe zurückgenommen.') : 'Das konnte nicht gespeichert werden.');
+  rebuildSessions(); renderLive(); renderPacks();
 }
 async function deleteRound(id) {
   const ok = await dbWrite(() => sb.from('sessions').delete().eq('id', id));
@@ -1847,13 +1930,19 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const d = b.dataset;
+  if (K.leaveAsk && !['stay', 'leave'].includes(d.act)) return;
   switch (d.act) {
     case 'kidpack': go('p-' + d.id); break;
     case 'pick': { const k = store.kids.get(d.id); if (k) chooseKid(k); break; }
     case 'logout': await logout(); break;
-    case 'switch': K.screen = 'pick'; K.kid = null; clearTimeout(K.fbTimer); stopClock(); renderKid(); break;
+    case 'confirmkid': if (K.kid && K.screen === 'confirm') await confirmKid(); break;
+    case 'notme': leaveToPick(); break;
+    case 'switch': if (K.screen === 'play' && K.session && !K.session.done && K.session.tasks.length) { K.leaveAsk = true; renderKid(); } else leaveToPick(); break; // ein schon gezählter Versuch: erst nachfragen
+    case 'stay': K.leaveAsk = false; renderKid(); break;
+    case 'leave': leaveToPick(); break;
+    case 'resume': if (K.kid && K.pack && K.resume) resumeRound(); break;
     case 'start': case 'again': if (K.kid && K.pack && !dayLimitReached()) startRound(); break;
-    case 'finish': K.screen = 'pick'; K.kid = null; K.history = []; renderKid(); break;
+    case 'finish': K.screen = 'pick'; K.kid = null; K.history = []; K.resume = null; renderKid(); break;
     case 'digit': if (canType()) { K.input = K.input === '0' ? d.v : K.input + d.v; updateAns(); } break;
     case 'del': if (K.phase === 'ask') { K.input = K.input.slice(0, -1); updateAns(); } break;
     case 'ok': submit(); break;
@@ -1886,6 +1975,7 @@ document.addEventListener('click', async e => {
       catch (err) { if (i) { i.focus(); i.select(); } toast('Kopieren nicht möglich. Der Link ist markiert.'); }
       break;
     }
+    case 'refund': await toggleRefund(d.id); break;
     case 'delround': if (arm(d.id, renderLive)) await deleteRound(d.id); break;
     case 'delkid': if (arm('kid-' + d.id, renderManageList)) { await deleteKid(d.id); renderManageList(); renderFilters(); renderLive(); } break;
   }
@@ -1928,7 +2018,7 @@ document.addEventListener('toggle', e => {
 }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeBig(); return; }
-  if (mode !== 'kind' || K.screen !== 'play') return;
+  if (mode !== 'kind' || K.screen !== 'play' || K.leaveAsk) return;
   const tg = e.target.tagName;
   if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'BUTTON' || tg === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (K.phase === 'ask') {
@@ -1938,6 +2028,9 @@ document.addEventListener('keydown', e => {
   } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); next(); }
 });
 window.addEventListener('hashchange', () => setRoute(parseHash(location.hash)));
+window.addEventListener('beforeunload', e => { // Browser fragt nach, bevor ein schon gezählter Versuch durch Neuladen oder Schließen verloren geht
+  if (mode === 'kind' && K.screen === 'play' && K.session && !K.session.done && K.session.tasks.length) { e.preventDefault(); e.returnValue = ''; }
+});
 
 setRoute(parseHash(location.hash));
 })();

@@ -58,6 +58,10 @@ create table if not exists public.sessions (
     check (jsonb_typeof(tasks) = 'array' and jsonb_array_length(tasks) <= 100 and octet_length(tasks::text) < 40000)
 );
 
+-- Von der Lehrkraft zurückgegebene Versuche (zum Beispiel falscher Name, Durchklicken) zählen nicht für
+-- das Tageslimit und nicht im Verlauf der Kinder. Sie bleiben gespeichert und für die Lehrkraft sichtbar.
+alter table public.sessions add column if not exists refunded boolean not null default false;
+
 create index if not exists sessions_started_idx on public.sessions (started_at desc);
 create index if not exists sessions_kid_pack_idx on public.sessions (kid_id, pack_id);
 create index if not exists sessions_pack_idx on public.sessions (pack_id);
@@ -131,7 +135,7 @@ begin
     if v_max is not null
        and not exists (select 1 from public.sessions where id = p_id and jsonb_array_length(tasks) >= 1) then
       select count(*) into v_used from public.sessions s
-       where s.kid_id = p_kid and s.pack_id = p_pack and s.id <> p_id and jsonb_array_length(s.tasks) >= 1
+       where s.kid_id = p_kid and s.pack_id = p_pack and s.id <> p_id and jsonb_array_length(s.tasks) >= 1 and not s.refunded
          and (s.started_at at time zone 'Europe/Berlin')::date = (now() at time zone 'Europe/Berlin')::date;
       if v_used >= v_max then
         raise exception 'tageslimit' using errcode = 'P0001';
@@ -152,7 +156,10 @@ begin
         elapsed_ms = excluded.elapsed_ms,
         tasks = excluded.tasks
     where public.sessions.kid_id = excluded.kid_id
-      and public.sessions.pack_id = excluded.pack_id;
+      and public.sessions.pack_id = excluded.pack_id
+      -- Ein veraltetes Gerät darf einen weiter fortgeschrittenen Versuch nie zurücksetzen.
+      and jsonb_array_length(excluded.tasks) >= jsonb_array_length(public.sessions.tasks)
+      and (excluded.done or not public.sessions.done);
 end;
 $$;
 
@@ -167,7 +174,7 @@ set search_path = public, pg_temp
 as $$
   select s.id, s.started_at, s.total, s.done, s.timed_out, s.elapsed_ms, s.limit_min, s.tasks
   from public.sessions s
-  where s.kid_id = p_kid and s.pack_id = p_pack and s.done
+  where s.kid_id = p_kid and s.pack_id = p_pack and s.done and not s.refunded
   order by s.started_at
   limit 200;
 $$;
@@ -185,10 +192,32 @@ set search_path = public, pg_temp
 as $$
   select
     (select count(*)::integer from public.sessions s
-      where s.kid_id = p_kid and s.pack_id = p_pack and jsonb_array_length(s.tasks) >= 1
+      where s.kid_id = p_kid and s.pack_id = p_pack and jsonb_array_length(s.tasks) >= 1 and not s.refunded
         and (s.started_at at time zone 'Europe/Berlin')::date = (now() at time zone 'Europe/Berlin')::date),
     (select p.max_per_day from public.packs p where p.id = p_pack);
 $$;
+-- Ein unterbrochener, noch nicht beendeter Versuch des Kindes (zum Beispiel nach Neuladen der Seite),
+-- den es weiterrechnen kann statt einen neuen zu beginnen. Nur Versuche, die in den letzten 30 Minuten gespeichert wurden.
+-- idle_ms = so lange wurde nicht mehr gespeichert. Läuft der Versuch noch auf einem anderen Gerät, entscheidet die App anhand davon.
+create or replace function public.kid_resume(p_kid uuid, p_pack text)
+returns table (id uuid, started_at timestamptz, total integer, elapsed_ms integer, idle_ms integer, limit_min integer, tasks jsonb)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select s.id, s.started_at, s.total, s.elapsed_ms,
+         least(2147483647, floor(extract(epoch from (now() - s.updated_at)) * 1000))::integer,
+         s.limit_min, s.tasks
+  from public.sessions s
+  where s.kid_id = p_kid and s.pack_id = p_pack and not s.done and not s.refunded
+    and jsonb_array_length(s.tasks) >= 1 and jsonb_array_length(s.tasks) < s.total
+    and s.updated_at > now() - interval '30 minutes'
+  order by s.updated_at desc
+  limit 1;
+$$;
+revoke all on function public.kid_resume(uuid, text) from public, anon, authenticated;
+grant execute on function public.kid_resume(uuid, text) to anon, authenticated;
 revoke all on function public.kid_today(uuid, text) from public, anon, authenticated;
 grant execute on function public.kid_today(uuid, text) to anon, authenticated;
 revoke all on function public.kid_history(uuid, text) from public, anon, authenticated;
