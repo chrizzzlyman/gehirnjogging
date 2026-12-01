@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rechenrunde</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%232447c9%27/%3E%3Cpath d=%27M8 11h16M8 16h16M8 21h16M12 7v18M20 7v18%27 stroke=%27%23fff%27 stroke-width=%272%27 fill=%27none%27/%3E%3C/svg%3E">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Rechenrunde">
 <style>
 @font-face { font-family: "Kalam"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/kalam-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Kalam"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/kalam-latin-700-normal.woff2") format("woff2"); }
@@ -325,6 +329,10 @@ html:has(.ttabs) { scroll-padding-top: 74px; } /* Tastatur-Fokus und Sprünge la
 .subtabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 2px solid var(--grid-strong); margin: 2px 0 -6px; }
 .subtabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; background: none; border: 0; border-bottom: 4px solid transparent; margin-bottom: -2px; color: var(--ink-soft); font: 700 1.02rem var(--font-body); cursor: pointer; }
 .subtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.kidhead .kh { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.kidhead .khn { flex: 1 1 200px; min-width: 0; }
+.kidhead .khn h2 { font-size: 1.7rem; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kidhead .badge { width: 48px; height: 48px; font-size: 1.5rem; }
 .pack .ptitle { display: grid; gap: 2px; }
 .pack .morebtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; border-top: 1px dashed var(--grid-strong); }
 .pack .morebtns[hidden] { display: none; }
@@ -1886,7 +1894,16 @@ function renderLive() {
         '<section class="panel"><h2>Einmaleins-Karte</h2><p class="muted" style="margin-bottom:12px">Jedes Feld ist ein Produkt aus Mal- und Geteilt-Aufgaben, zum Beispiel 7 · 8 und 56 : 7.</p>' + einmaleins(tasks) + '</section></div>'
       : '<div class="cols"><section class="panel"><h2>Knifflige Aufgaben</h2>' + trickyList(tasks) + '</section><section class="panel"><h2>Nach Rechenart</h2>' + opsRow(tasks) + '</section></div>';
     const roundsHtml = '<section><div class="rounds">' + sel.slice(0, 100).map(s => roundHtml(s, att)).join('') + '</div>' + (sel.length > 100 ? '<p class="muted" style="margin-top:10px">Angezeigt werden die letzten 100 Versuche. Wähle ein Päckchen oder ein Kind, um enger zu filtern.</p>' : '') + '</section>';
-    body = (sel.length ? bandHtml : '') + '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack.filter(s => !s.refunded)) + '</section>' + detail +
+    if (T.kid !== 'all') { // ein Kind gewählt: nur Daten dieses Kindes, keine Klassenübersicht und keine anderen Namen
+      const kc = (store.kids.get(T.kid) || {}).color || (sel[0] || {}).kidColor, live = sel.some(x => sessionStatus(x).c === 'live');
+      const pk = cp === 'all' ? null : store.packs.get(cp), rl = T.range === 'today' ? 'heute' : T.range === 'week' ? 'letzte 7 Tage' : 'alle Zeit';
+      const dk = doneSel.slice().sort((x, y) => x.startedAt - y.startedAt), lastK = dk[dk.length - 1];
+      const sum = lastK ? dk.length + (dk.length === 1 ? ' beendeter Versuch' : ' beendete Versuche') + ' · letzter: ' + pctOf(lastK) + ' % in ' + fmtDur(elapsedOf(lastK)) + (lastK.timedOut ? ' <span class="pill warn">Zeit abgelaufen</span>' : '') + ' · beste Quote: ' + Math.max(...dk.map(pctOf)) + ' %' : 'Noch kein beendeter Versuch';
+      const head = '<section class="panel kidhead"><div class="kh">' + badge(kidName, kc) + '<div class="khn"><h2>' + esc(kidName) + (live ? ' <span class="pill live">rechnet gerade</span>' : '') + '</h2><p class="muted">' + esc(pk ? pk.title : 'Alle Päckchen') + ' · ' + rl + '</p><p class="muted num" style="margin-top:2px">' + sum + '</p></div>' +
+        '<button class="btn small" data-act="fkid" data-id="' + esc(T.kid) + '" data-fk="kidback">Alle Kinder anzeigen</button></div></section>';
+      body = head + (sel.length ? bandHtml : '') + detail +
+        (sel.length ? subHtml + (T.sub === 'rounds' ? roundsHtml : tasksHtml) : '<div class="panel empty">Für ' + esc(kidName) + ' gibt es in dieser Auswahl noch keine Versuche. Ändere oben Päckchen oder Zeitraum.</div>');
+    } else body = (sel.length ? bandHtml : '') + '<section class="panel"><h2>Klassenübersicht</h2>' + overviewHtml(inPack.filter(s => !s.refunded)) + '</section>' +
       (sel.length ? subHtml + (T.sub === 'rounds' ? roundsHtml : tasksHtml)
         : '<div class="panel empty">Für diese Auswahl gibt es keine Versuche. Ändere oben Päckchen, Kind oder Zeitraum.</div>');
   }
@@ -2005,7 +2022,7 @@ document.addEventListener('click', async e => {
     case 'ok': submit(); break;
     case 'next': next(); break;
     case 'frange': T.range = d.r; renderFilters(); renderLive(); break;
-    case 'fkid': T.kid = T.kid === d.id ? 'all' : d.id; renderFilters(); renderLive(); break;
+    case 'fkid': { const was = T.kid; T.kid = was === d.id ? 'all' : d.id; renderFilters(); renderLive(); const nf = $('#t-live [data-fk="' + (T.kid === 'all' ? 'k-' + d.id : 'kidback') + '"]'); if (nf) nf.focus({ preventScroll: true }); break; }
     case 'newpack': E.open = true; newPreview(); renderEditor(); window.scrollTo(0, 0); break;
     case 'cancelpack': E.open = false; renderEditor(); break;
     case 'emode': E.mode = d.m; E.tab = activeOps()[0]; newPreview(); renderEditor(); break;

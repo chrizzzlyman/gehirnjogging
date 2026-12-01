@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>Rechenrunde</title>
+<rect width="512" height="512" rx="112" fill="#2447c9"/>
+<g transform="translate(0 6)">
+<g fill="none" stroke-linecap="round" stroke-width="46">
+<path d="M116 166h100M166 116v100" stroke="#ffffff"/>
+<path d="M296 166h100" stroke="#ffd54a"/>
+<path d="M122 302l88 88M210 302l-88 88" stroke="#ffd54a"/>
+<path d="M296 346h100" stroke="#ffffff"/>
+</g>
+<g fill="#ffffff"><circle cx="346" cy="288" r="25"/><circle cx="346" cy="404" r="25"/></g>
+</g>
+</svg>
