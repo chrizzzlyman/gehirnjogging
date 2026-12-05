@@ -216,6 +216,33 @@ as $$
   order by s.updated_at desc
   limit 1;
 $$;
+-- Sonnenblumenfeld der Klasse: eine Zeile pro beendetem, nicht zurückgegebenem Versuch eines Päckchens.
+-- Enthält bewusst weder Kinder noch Uhrzeiten, nur Ergebnis (richtig von gesamt) und den Tag. Die ältesten Versuche fallen bei mehr als 400 weg.
+create or replace function public.class_field(p_pack text)
+returns table (right_n integer, total integer, day text)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select r.right_n, r.total, r.day
+  from (
+    select (select count(*)::integer
+            from jsonb_array_elements(s.tasks) e
+            where jsonb_typeof(e) = 'object' and e->'given' = e->'answer') as right_n,
+           greatest(1, s.total) as total,
+           to_char(s.started_at at time zone 'Europe/Berlin', 'YYYY-MM-DD') as day,
+           s.started_at
+    from public.sessions s
+    where s.pack_id = p_pack and s.done and not s.refunded
+    order by s.started_at desc
+    limit 400
+  ) r
+  order by r.started_at;
+$$;
+revoke all on function public.class_field(text) from public, anon, authenticated;
+grant execute on function public.class_field(text) to anon, authenticated;
+
 revoke all on function public.kid_resume(uuid, text) from public, anon, authenticated;
 grant execute on function public.kid_resume(uuid, text) to anon, authenticated;
 revoke all on function public.kid_today(uuid, text) from public, anon, authenticated;
